@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Zombie Escape 3D - Bright & Fixed HP Edition</title>
+    <style>
+        html, body { 
+            margin: 0; 
+            overflow: hidden; 
+            background-color: #d0d8e0; /* Lebih terang */
+            font-family: sans-serif; 
+            user-select: none;
+            touch-action: none;
+            position: fixed;
+            width: 100%;
+            height: 100%;
+        }
+        #canvas-container { width: 100vw; height: 100vh; }
+        
+        #ui { position: absolute; top: 10px; left: 10px; color: #000; text-shadow: 1px 1px #fff; font-size: 14px; pointer-events: none; z-index: 10; display: flex; flex-direction: column; gap: 4px; font-weight: bold; }
+        #crosshair { position: absolute; top: 50%; left: 50%; width: 10px; height: 10px; border-radius: 50%; background: rgba(255,0,0,0.8); transform: translate(-50%, -50%); pointer-events: none; z-index: 10; }
+        
+        #stamina-bar-container { width: 120px; height: 8px; background: rgba(0,0,0,0.2); border: 1px solid #000; border-radius: 3px; margin-top: 2px; }
+        #stamina-bar { width: 100%; height: 100%; background: #ffaa00; border-radius: 2px; transition: width 0.1s; }
+
+        #minimap {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 155px;
+            height: 155px;
+            background: rgba(255, 255, 255, 0.85);
+            border: 2px solid #000;
+            border-radius: 5px;
+            z-index: 12;
+        }
+
+        /* Indikator Efek Terluka (Damage Flash Layer) */
+        #damage-flash {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 0, 0, 0);
+            pointer-events: none;
+            z-index: 18;
+            transition: background 0.05s ease;
+        }
+
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; background: rgba(240, 244, 248, 0.95); color: #000; text-align: center; z-index: 20; }
+        .screen h1 { color: #cc0000; font-size: 36px; margin-bottom: 10px; text-shadow: 1px 1px #fff; letter-spacing: 2px; }
+        .screen p { font-size: 14px; max-width: 480px; margin-bottom: 25px; line-height: 1.5; padding: 0 20px; color: #334455; }
+        
+        #btn-start { 
+            padding: 15px 40px; 
+            font-size: 22px; 
+            background: #ffaa00; 
+            color: #000; 
+            border: 3px solid #000; 
+            cursor: pointer; 
+            border-radius: 8px; 
+            font-weight: bold;
+            box-shadow: 0 0 15px rgba(0,0,0,0.2);
+            pointer-events: auto;
+        }
+        
+        .hidden { display: none !important; }
+
+        #mobile-controls { position: absolute; bottom: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: none; z-index: 15; }
+        #touch-joystick { position: absolute; bottom: 30px; left: 30px; width: 110px; height: 110px; background: rgba(0,0,0,0.15); border: 2px solid rgba(0,0,0,0.3); border-radius: 50%; pointer-events: auto; }
+        #joystick-knob { position: absolute; top: 32px; left: 32px; width: 45px; height: 45px; background: rgba(0,0,0,0.4); border-radius: 50%; }
+        
+        .action-btn { position: absolute; color: white; display: flex; align-items: center; justify-content: center; font-weight: bold; pointer-events: auto; border: 2px solid #000; border-radius: 50%; box-shadow: 0 4px 6px rgba(0,0,0,0.3); text-align: center; line-height: 1.1; }
+        #btn-attack { bottom: 140px; right: 25px; width: 75px; height: 75px; background: rgba(255,0,0,0.9); font-size: 14px; }
+        #btn-switch { bottom: 230px; right: 30px; width: 55px; height: 55px; background: rgba(0,0,255,0.8); font-size: 11px; }
+        
+        #btn-skill-sprint { bottom: 140px; right: 115px; width: 55px; height: 55px; background: rgba(204,153,0,0.9); font-size: 11px; }
+        #btn-skill-heal { bottom: 210px; right: 100px; width: 55px; height: 55px; background: rgba(0,153,76,0.9); font-size: 11px; }
+        
+        #btn-skill-anchor { bottom: 50px; right: 140px; width: 60px; height: 60px; background: rgba(102, 51, 0, 1); font-size: 10px; border-color: #ffaa00; }
+        #btn-skill-fly { bottom: 50px; right: 220px; width: 60px; height: 60px; background: rgba(0, 153, 255, 1); font-size: 10px; border-color: #00ffff; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+    <div id="damage-flash"></div>
+
+    <div id="ui" class="hidden">
+        <div>Waktu: <span id="ui-time">10:00</span></div>
+        <div>HP Player: <span id="ui-hp" style="color: #cc0000; font-weight: bold;">100</span></div>
+        <div>
+            Stamina Sprint:
+            <div id="stamina-bar-container"><div id="stamina-bar"></div></div>
+        </div>
+        <div>Medkit (Heal): <span id="ui-medkit" style="color: #009933;">3</span>/5</div>
+        <div>Zombie Sisa: <span id="ui-zombies" style="color: #ff0000; font-weight: bold;">30/30</span></div>
+        <div>Senjata: <span id="ui-weapon" style="color: #0055cc; font-weight: bold;">Pisau</span></div>
+        <div style="color: #774400; font-size: 11px; margin-top: 5px;">[G] / JANGKAR: <span id="ui-anchor-cooldown">READY</span></div>
+    </div>
+    <div id="crosshair" class="hidden"></div>
+
+    <canvas id="minimap" class="hidden" width="155" height="155"></canvas>
+
+    <div id="start-screen" class="screen">
+        <h1>ZOMBIE ESCAPE 3D</h1>
+        <p>
+            <b>☀️ LIGHT & HP REFIX UPDATE:</b><br>
+            ✅ **Labirin Terang:** Arena dibuat siang hari terang benderang agar pandangan jelas!<br>
+            ✅ **Fix HP & Damage Indicator:** Sekarang setiap kali digigit zombie kecil, angka HP langsung berkurang akurat dan layar akan berkedip merah!
+        </p>
+        <button id="btn-start">MULAI</button>
+    </div>
+
+    <div id="gameover-screen" class="screen hidden">
+        <h1>GAME OVER</h1>
+        <p id="fail-reason">Anda tumbang dikepung monster labirin.</p>
+        <button onclick="location.reload()" style="padding: 10px 30px; font-size: 18px; background: #ff0000; color: white; border: 2px solid #fff; border-radius: 5px; cursor: pointer;">COBA LAGI</button>
+    </div>
+
+    <div id="win-screen" class="screen hidden">
+        <h1>VICTORY!</h1>
+        <p>Luar biasa! Semua Pasukan Zombie dan sang BOSS berhasil kamu musnahkan!</p>
+        <button onclick="location.reload()" style="padding: 10px 30px; font-size: 18px; background: #00ff00; color: #000; border: 2px solid #000; border-radius: 5px; font-weight: bold; cursor: pointer;">MAIN LAGI</button>
+    </div>
+
+    <div id="mobile-controls">
+        <div id="touch-joystick"><div id="joystick-knob"></div></div>
+        <div id="btn-attack" class="action-btn">SERANG</div>
+        <div id="btn-switch" class="action-btn">GANTI</div>
+        <div id="btn-skill-sprint" class="action-btn">SPRINT</div>
+        <div id="btn-skill-heal" class="action-btn">HEAL</div>
+        <div id="btn-skill-anchor" class="action-btn">JANGKAR<br>PUTAR</div>
+        <div id="btn-skill-fly" class="action-btn">TERBANG</div>
+    </div>
+
+    <script>
+        let scene, camera, renderer, clock;
+        
+        let player = { 
+            hp: 100, 
+            baseSpeed: 0.135, 
+            speed: 0.135, 
+            currentWeapon: 'Pisau',
+            stamina: 100,
+            isSprinting: false,
+            medkits: 3,
+            isSpinning: false,
+            spinTimer: 0,
+            anchorReady: true,
+            isFlying: false,
+            flyVelocity: 0,
+            lastHitTime: 0 
+        };
+        
+        let weaponsFound = { 'Pistol': false, 'Shotgun': false, 'Kapak': false, 'Bom': false };
+        let weaponsList = ['Pisau', 'Pistol', 'Shotgun', 'Kapak', 'Bom'];
+        let weaponIndex = 0;
+        
+        let zombies = [];
+        let cabinets = [];
+        let walls = [];
+        let droppedItems = []; 
+        let visualAnchor = null; 
+        
+        let gameTime = 600; 
+        let gameActive = false;
+        let totalZombies = 30; 
+        let isMobile = false;
+
+        let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
+        let euler = new THREE.Euler(0, 0, 0, 'YXZ');
+        const PI_2 = Math.PI / 2;
+
+        const container = document.getElementById('canvas-container');
+        const minimapCanvas = document.getElementById('minimap');
+        const minimapCtx = minimapCanvas.getContext('2d');
+
+        const MAZE_GRID = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,0,0,0,1,0,0,0,0,0,0,1,0,0,0,1],
+            [1,0,1,0,1,0,1,1,1,1,0,1,0,1,0,1],
+            [1,0,1,0,0,0,1,0,0,1,0,0,0,1,0,1],
+            [1,0,1,1,1,0,1,0,0,1,0,1,1,1,0,1],
+            [1,0,0,0,1,0,0,0,0,0,0,1,0,0,0,1],
+            [1,1,1,0,1,1,0,0,0,0,1,1,0,1,1,1],
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1], 
+            [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1], 
+            [1,1,1,0,1,1,0,0,0,0,1,1,0,1,1,1],
+            [1,0,0,0,1,0,0,0,0,0,0,1,0,0,0,1],
+            [1,0,1,1,1,0,1,0,0,1,0,1,1,1,0,1],
+            [1,0,1,0,0,0,1,0,0,1,0,0,0,1,0,1],
+            [1,0,1,0,1,0,1,1,1,1,0,1,0,1,0,1],
+            [1,0,0,0,1,0,0,0,0,0,0,1,0,0,0,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+
+        const BLOCK_SIZE = 10;
+        const MAP_SIZE = MAZE_GRID.length * BLOCK_SIZE;
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x556655, roughness: 0.5 }); // Tembok lebih cerah
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xd0d8e0); // Warna langit siang terang cerah
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 1.6, 20); 
+            clock = new THREE.Clock();
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+            container.appendChild(renderer.domElement);
+
+            // UPGRADE LIGHTING: Dibuat super terang benderang
+            const sunLight = new THREE.DirectionalLight(0xffffff, 1.6); 
+            sunLight.position.set(20, 80, 20);
+            scene.add(sunLight);
+
+            const ambient = new THREE.AmbientLight(0xffffff, 0.9); 
+            scene.add(ambient);
+
+            buildCustomMaze();
+            spawnEntities();
+            setupControls();
+            detectDevice();
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function buildCustomMaze() {
+            const floorGeo = new THREE.PlaneGeometry(MAP_SIZE, MAP_SIZE);
+            const floorMat = new THREE.MeshStandardMaterial({ color: 0x88aa88, roughness: 0.6 }); // Lantai lebih terang
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            scene.add(floor);
+
+            const halfMap = MAP_SIZE / 2;
+            for (let r = 0; r < MAZE_GRID.length; r++) {
+                for (let c = 0; c < MAZE_GRID[r].length; c++) {
+                    let type = MAZE_GRID[r][c];
+                    let x = (c * BLOCK_SIZE) - halfMap + (BLOCK_SIZE / 2);
+                    let z = (r * BLOCK_SIZE) - halfMap + (BLOCK_SIZE / 2);
+
+                    if (type === 1) {
+                        const mesh = new THREE.Mesh(new THREE.BoxGeometry(BLOCK_SIZE, 4.5, BLOCK_SIZE), wallMat);
+                        mesh.position.set(x, 2.25, z);
+                        scene.add(mesh);
+                        walls.push(mesh);
+                        mesh.userData = { type: 'wall', w: BLOCK_SIZE, d: BLOCK_SIZE, x: x, z: z };
+                    }
+                }
+            }
+        }
+
+        function spawnEntities() {
+            let availableSpots = [];
+            const halfMap = MAP_SIZE / 2;
+
+            for (let r = 1; r < MAZE_GRID.length - 1; r++) {
+                for (let c = 1; c < MAZE_GRID[r].length - 1; c++) {
+                    if (MAZE_GRID[r][c] === 0) {
+                        let x = (c * BLOCK_SIZE) - halfMap + (BLOCK_SIZE / 2);
+                        let z = (r * BLOCK_SIZE) - halfMap + (BLOCK_SIZE / 2);
+                        if (Math.abs(x) > 15 || Math.abs(z - 20) > 15) {
+                            availableSpots.push({ x: x, z: z });
+                        }
+                    }
+                }
+            }
+
+            let cabSpots = [...availableSpots].sort(() => Math.random() - 0.5);
+            let weaponsToHide = ['Pistol', 'Shotgun', 'Kapak', 'Bom'];
+            for (let i = 0; i < 4; i++) {
+                let spot = cabSpots.pop();
+                if (!spot) break;
+                const cabinet = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.4, 0.8), new THREE.MeshStandardMaterial({ color: weaponsToHide[i] === 'Bom' ? 0xffcc00 : 0xcc0000 }));
+                cabinet.position.set(spot.x, 1.2, spot.z);
+                cabinet.userData = { containsWeapon: weaponsToHide[i], opened: false };
+                scene.add(cabinet);
+                cabinets.push(cabinet);
+            }
+
+            let zombiePool = [];
+            for(let i=0; i<10; i++) zombiePool.push('Runner');   
+            for(let i=0; i<10; i++) zombiePool.push('Tanker');   
+            for(let i=0; i<5; i++)  zombiePool.push('Berserker'); 
+            for(let i=0; i<4; i++)  zombiePool.push('Shielder');  
+            zombiePool.sort(() => Math.random() - 0.5);
+
+            for (let i = 0; i < 29; i++) {
+                let spot = availableSpots[Math.floor(Math.random() * availableSpots.length)];
+                createZombieMesh(spot.x + (Math.random() - 0.5) * 4, spot.z + (Math.random() - 0.5) * 4, zombiePool[i]);
+            }
+
+            createZombieMesh(0, -5, 'BOSS');
+        }
+
+        function createZombieMesh(x, z, type) {
+            let scale = 1.0;
+            let bodyColor = 0xbfa11f; 
+            let headColor = 0x76a152; 
+            let zSpeed = 0.035;
+            let zDamage = 8; // Damage zombie kecil pas, agar HP berkurang bertahap
+            let zHP = 100;
+            let hasShield = false;
+
+            if (type === 'Runner') {
+                bodyColor = 0x0088cc; zSpeed = 0.085; zDamage = 6;      
+            } else if (type === 'Tanker') {
+                bodyColor = 0x333333; scale = 1.35; zHP = 350; zSpeed = 0.022; zDamage = 12;      
+            } else if (type === 'Berserker') {
+                bodyColor = 0xff5500; zDamage = 25; zSpeed = 0.045; 
+            } else if (type === 'Shielder') {
+                bodyColor = 0x7a7a5c; hasShield = true; zHP = 130; zSpeed = 0.038; zDamage = 8;
+            } else if (type === 'BOSS') {
+                bodyColor = 0xcc0000; headColor = 0x1b331e; scale = 2.2; zSpeed = 0.045; zDamage = 35; zHP = 1400;           
+            }
+
+            const zombieGroup = new THREE.Group();
+            
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.6 * scale, 1.1 * scale, 0.4 * scale), new THREE.MeshStandardMaterial({ color: bodyColor }));
+            body.position.y = 1.05 * scale; zombieGroup.add(body);
+
+            const legs = new THREE.Mesh(new THREE.BoxGeometry(0.55 * scale, 0.5 * scale, 0.35 * scale), new THREE.MeshStandardMaterial({ color: 0x11161f }));
+            legs.position.y = 0.25 * scale; zombieGroup.add(legs);
+
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.45 * scale, 0.45 * scale, 0.45 * scale), new THREE.MeshStandardMaterial({ color: headColor }));
+            head.position.y = 1.8 * scale; zombieGroup.add(head);
+
+            if (hasShield) {
+                const shieldMesh = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.9, 0.1), new THREE.MeshStandardMaterial({ color: 0x555555, metalness: 0.8 }));
+                shieldMesh.position.set(0, 1.05, -0.28); 
+                zombieGroup.add(shieldMesh);
+            }
+
+            const armMat = new THREE.MeshStandardMaterial({ color: headColor });
+            const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.13 * scale, 0.13 * scale, 0.6 * scale), armMat); leftArm.position.set(-0.35 * scale, 1.3 * scale, -0.25 * scale); zombieGroup.add(leftArm);
+            const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.13 * scale, 0.13 * scale, 0.6 * scale), armMat); rightArm.position.set(0.35 * scale, 1.3 * scale, -0.25 * scale); zombieGroup.add(rightArm);
+
+            zombieGroup.position.set(x, 0, z);
+            zombieGroup.userData = { hp: zHP, speed: zSpeed, damage: zDamage, type: type, hasShield: hasShield }; 
+            
+            scene.add(zombieGroup);
+            zombies.push(zombieGroup);
+        }
+
+        function triggerAnchorAttack() {
+            if (!gameActive || !player.anchorReady || player.isSpinning) return;
+            
+            player.isSpinning = true;
+            player.spinTimer = 2.0; 
+            player.anchorReady = false;
+            document.getElementById('ui-anchor-cooldown').innerText = "COOLDOWN";
+            document.getElementById('ui-anchor-cooldown').style.color = "#ff3333";
+
+            const anchorGeo = new THREE.RingGeometry(1.2, 3.2, 8);
+            const anchorMat = new THREE.MeshBasicMaterial({ color: 0xffaa00, side: THREE.DoubleSide, wireframe: true });
+            visualAnchor = new THREE.Mesh(anchorGeo, anchorMat);
+            visualAnchor.rotation.x = Math.PI / 2;
+            scene.add(visualAnchor);
+
+            setTimeout(() => {
+                player.anchorReady = true;
+                document.getElementById('ui-anchor-cooldown').innerText = "READY";
+                document.getElementById('ui-anchor-cooldown').style.color = "#774400";
+            }, 6000);
+        }
+
+        function spawnItemDrop(x, z) {
+            if (Math.random() < 0.40) {
+                const item = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 0.4), new THREE.MeshStandardMaterial({ color: 0x00ff44 }));
+                item.position.set(x, 0.1, z);
+                scene.add(item);
+                droppedItems.push(item);
+            }
+        }
+
+        function checkItemPickups() {
+            let playerPos = new THREE.Vector3(camera.position.x, 0.1, camera.position.z);
+            droppedItems.forEach((item, index) => {
+                if (playerPos.distanceTo(item.position) < 1.4) { 
+                    if (player.medkits < 5) { 
+                        player.medkits++;
+                        document.getElementById('ui-medkit').innerText = player.medkits;
+                        scene.remove(item); droppedItems.splice(index, 1);
+                    }
+                }
+            });
+        }
+
+        function useSkillHeal() {
+            if (!gameActive) return;
+            if (player.medkits > 0 && player.hp < 100) {
+                player.hp = Math.min(100, player.hp + 40); player.medkits--;
+                document.getElementById('ui-hp').innerText = Math.floor(player.hp);
+                document.getElementById('ui-medkit').innerText = player.medkits;
+            }
+        }
+
+        function triggerSprint(activate) {
+            if (!gameActive) return;
+            if (activate && player.stamina > 15) {
+                player.isSprinting = true;
+                player.speed = player.baseSpeed * 2.15; 
+            } else {
+                player.isSprinting = false;
+                player.speed = player.baseSpeed;
+            }
+        }
+
+        let cameraTouchId = null;
+        let lastCameraX = 0, lastCameraY = 0;
+
+        function startGame(e) {
+            if(e) { e.preventDefault(); e.stopPropagation(); }
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('ui').classList.remove('hidden');
+            document.getElementById('crosshair').classList.remove('hidden');
+            minimapCanvas.classList.remove('hidden');
+            if(!isMobile) container.requestPointerLock();
+            clock.getDelta(); gameActive = true;
+        }
+
+        function detectDevice() {
+            const startBtn = document.getElementById('btn-start');
+            if (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
+                isMobile = true; document.getElementById('mobile-controls').style.display = 'block';
+                startBtn.addEventListener('touchstart', startGame, { passive: false });
+                startBtn.addEventListener('click', startGame); setupMobileTouch();
+            } else {
+                startBtn.addEventListener('click', startGame);
+            }
+        }
+
+        function setupControls() {
+            document.addEventListener('mousemove', (e) => {
+                if (!gameActive || isMobile || document.pointerLockElement !== container) return;
+                euler.setFromQuaternion(camera.quaternion);
+                euler.y -= e.movementX * 0.0023; euler.x -= e.movementY * 0.0023;
+                euler.x = Math.max(-PI_2, Math.min(PI_2, euler.x));
+                camera.quaternion.setFromEuler(euler);
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if(e.code === 'KeyW') moveForward = true;
+                if(e.code === 'KeyS') moveBackward = true;
+                if(e.code === 'KeyA') moveLeft = true;
+                if(e.code === 'KeyD') moveRight = true;
+                if(e.code === 'KeyQ') cycleWeapon();
+                if(e.code === 'KeyE') useSkillHeal(); 
+                if(e.code === 'KeyG') triggerAnchorAttack(); 
+                if(e.code === 'ShiftLeft' || e.code === 'ShiftRight') triggerSprint(true); 
+                if(e.code === 'Space') {
+                    player.isFlying = true;
+                    player.flyVelocity = 0.22; 
+                }
+            });
+
+            document.addEventListener('keyup', (e) => {
+                if(e.code === 'KeyW') moveForward = false;
+                if(e.code === 'KeyS') moveBackward = false;
+                if(e.code === 'KeyA') moveLeft = false;
+                if(e.code === 'KeyD') moveRight = false;
+                if(e.code === 'ShiftLeft' || e.code === 'ShiftRight') triggerSprint(false);
+                if(e.code === 'Space') player.isFlying = false;
+            });
+
+            document.addEventListener('mousedown', (e) => {
+                if (gameActive && !isMobile && e.button === 0) performAction();
+            });
+        }
+
+        function setupMobileTouch() {
+            const joystick = document.getElementById('touch-joystick');
+            const knob = document.getElementById('joystick-knob');
+            
+            joystick.addEventListener('touchstart', (e) => { touchStartX = e.touches[0].clientX; touchStartY = e.touches[0].clientY; });
+            joystick.addEventListener('touchmove', (e) => {
+                e.preventDefault(); const touch = e.touches[0];
+                let dX = touch.clientX - touchStartX; let dY = touch.clientY - touchStartY;
+                const limit = 35; const distance = Math.sqrt(dX*dX + dY*dY);
+                if (distance > limit) { dX = (dX / distance) * limit; dY = (dY / distance) * limit; }
+                knob.style.transform = `translate(${dX}px, ${dY}px)`;
+                moveForward = dY < -10; moveBackward = dY > 10; moveLeft = dX < -10; moveRight = dX > 10;
+            });
+            joystick.addEventListener('touchend', () => { knob.style.transform = 'translate(0px, 0px)'; moveForward = moveBackward = moveLeft = moveRight = false; });
+
+            window.addEventListener('touchstart', (e) => {
+                if (!gameActive) return;
+                for (let touch of e.changedTouches) {
+                    if (touch.clientX > window.innerWidth / 2) { cameraTouchId = touch.identifier; lastCameraX = touch.clientX; lastCameraY = touch.clientY; }
+                }
+            });
+            window.addEventListener('touchmove', (e) => {
+                if (!gameActive || cameraTouchId === null) return;
+                for (let touch of e.touches) {
+                    if (touch.identifier === cameraTouchId) {
+                        let dX = touch.clientX - lastCameraX; let dY = touch.clientY - lastCameraY;
+                        euler.setFromQuaternion(camera.quaternion); euler.y -= dX * 0.0055; euler.x -= dY * 0.0055;
+                        euler.x = Math.max(-PI_2, Math.min(PI_2, euler.x)); camera.quaternion.setFromEuler(euler);
+                        lastCameraX = touch.clientX; lastCameraY = touch.clientY;
+                    }
+                }
+            });
+            window.addEventListener('touchend', (e) => { for (let touch of e.changedTouches) { if (touch.identifier === cameraTouchId) cameraTouchId = null; } });
+
+            document.getElementById('btn-attack').addEventListener('touchstart', (e) => { e.preventDefault(); performAction(); });
+            document.getElementById('btn-switch').addEventListener('touchstart', (e) => { e.preventDefault(); cycleWeapon(); });
+            document.getElementById('btn-skill-sprint').addEventListener('touchstart', (e) => { e.preventDefault(); triggerSprint(true); });
+            document.getElementById('btn-skill-sprint').addEventListener('touchend', (e) => { e.preventDefault(); triggerSprint(false); });
+            document.getElementById('btn-skill-heal').addEventListener('touchstart', (e) => { e.preventDefault(); useSkillHeal(); });
+            document.getElementById('btn-skill-anchor').addEventListener('touchstart', (e) => { e.preventDefault(); triggerAnchorAttack(); });
+            document.getElementById('btn-skill-fly').addEventListener('touchstart', (e) => { e.preventDefault(); player.isFlying = true; player.flyVelocity = 0.22; });
+            document.getElementById('btn-skill-fly').addEventListener('touchend', (e) => { e.preventDefault(); player.isFlying = false; });
+        }
+
+        function cycleWeapon() {
+            let count = 0;
+            do {
+                weaponIndex = (weaponIndex + 1) % weaponsList.length;
+                let check = weaponsList[weaponIndex];
+                if(check === 'Pisau' || weaponsFound[check] === true) {
+                    player.currentWeapon = check; document.getElementById('ui-weapon').innerText = check; break;
+                }
+                count++;
+            } while (count < 5);
+        }
+
+        function performAction() {
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(new THREE.Vector2(0,0), camera);
+
+            const hitsCabinet = raycaster.intersectObjects(cabinets);
+            if(hitsCabinet.length > 0 && hitsCabinet[0].distance < 3.0) {
+                let cab = hitsCabinet[0].object;
+                if(!cab.userData.opened) {
+                    cab.userData.opened = true; cab.material.color.setHex(0x0000bb); 
+                    let found = cab.userData.containsWeapon; weaponsFound[found] = true;
+                    alert(`Dapatkan: ${found}!`); player.currentWeapon = found;
+                    document.getElementById('ui-weapon').innerText = found; return;
+                }
+            }
+
+            let dmg = 0; let range = 0; let isExplosive = false;
+            if(player.currentWeapon === 'Pisau') { dmg = 45; range = 2.4; }
+            else if(player.currentWeapon === 'Kapak') { dmg = 70; range = 3.0; }
+            else if(player.currentWeapon === 'Pistol') { dmg = 30; range = 22; } 
+            else if(player.currentWeapon === 'Shotgun') { dmg = 100; range = 10; }
+            else if(player.currentWeapon === 'Bom') { dmg = 220; range = 15; isExplosive = true; }
+
+            let targetZombies = [];
+            zombies.forEach(z => targetZombies.push(z.children[0], z.children[1]));
+
+            if (isExplosive) {
+                zombies.forEach((activeZombie) => {
+                    if (camera.position.distanceTo(activeZombie.position) <= range) {
+                        let finalDmg = activeZombie.userData.hasShield ? dmg * 0.4 : dmg;
+                        activeZombie.userData.hp -= finalDmg;
+                        if(activeZombie.userData.hp <= 0) { spawnItemDrop(activeZombie.position.x, activeZombie.position.z); scene.remove(activeZombie); }
+                    }
+                });
+                zombies = zombies.filter(z => z.userData.hp > 0);
+                totalZombies = zombies.length; document.getElementById('ui-zombies').innerText = `${totalZombies}/30`;
+                if(totalZombies <= 0) endGame(true);
+                weaponsFound['Bom'] = false; player.currentWeapon = 'Pisau'; document.getElementById('ui-weapon').innerText = 'Pisau'; weaponIndex = 0;
+                return;
+            }
+
+            const hitZombies = raycaster.intersectObjects(targetZombies);
+            if(hitZombies.length > 0 && hitZombies[0].distance <= range) {
+                let activeZombie = hitZombies[0].object.parent;
+                let finalDmg = activeZombie.userData.hasShield ? dmg * 0.4 : dmg;
+                activeZombie.userData.hp -= finalDmg;
+
+                let part = hitZombies[0].object; let oldHex = part.material.color.getHex();
+                part.material.color.setHex(0xffffff); setTimeout(() => part.material.color.setHex(oldHex), 80);
+
+                if(activeZombie.userData.hp <= 0) {
+                    spawnItemDrop(activeZombie.position.x, activeZombie.position.z);
+                    scene.remove(activeZombie); zombies = zombies.filter(z => z !== activeZombie);
+                    totalZombies--; document.getElementById('ui-zombies').innerText = `${totalZombies}/30`;
+                    if(totalZombies <= 0) endGame(true);
+                }
+            }
+        }
+
+        function updatePlayer(delta) {
+            if (!gameActive) return;
+
+            if (player.isSprinting && (moveForward || moveBackward || moveLeft || moveRight)) {
+                player.stamina = Math.max(0, player.stamina - 0.7);
+                if(player.stamina <= 0) triggerSprint(false);
+            } else {
+                player.stamina = Math.min(100, player.stamina + 0.22);
+            }
+            document.getElementById('stamina-bar').style.width = `${player.stamina}%`;
+
+            if (player.isSpinning) {
+                player.spinTimer -= delta;
+                euler.setFromQuaternion(camera.quaternion);
+                euler.y += 0.25; 
+                camera.quaternion.setFromEuler(euler);
+
+                if (visualAnchor) visualAnchor.position.set(camera.position.x, 0.2, camera.position.z);
+
+                zombies.forEach(z => {
+                    if (camera.position.distanceTo(z.position) < 3.5) {
+                        z.userData.hp -= z.userData.hasShield ? 1.5 : 3.5; 
+                        if(z.userData.hp <= 0) { spawnItemDrop(z.position.x, z.position.z); scene.remove(z); }
+                    }
+                });
+                zombies = zombies.filter(z => z.userData.hp > 0);
+                totalZombies = zombies.length; document.getElementById('ui-zombies').innerText = `${totalZombies}/30`;
+                if(totalZombies <= 0) endGame(true);
+
+                if (player.spinTimer <= 0) {
+                    player.isSpinning = false;
+                    if (visualAnchor) { scene.remove(visualAnchor); visualAnchor = null; }
+                }
+            }
+
+            if (player.isFlying) {
+                camera.position.y += player.flyVelocity;
+                player.flyVelocity = Math.max(0, player.flyVelocity - 0.005); 
+                if (camera.position.y > 14) camera.position.y = 14; 
+            } else {
+                if (camera.position.y > 1.6) {
+                    camera.position.y -= 0.12;
+                    if (camera.position.y < 1.6) camera.position.y = 1.6;
+                }
+            }
+
+            const dir = new THREE.Vector3();
+            const fwd = new THREE.Vector3(0, 0, Number(moveBackward) - Number(moveForward));
+            const side = new THREE.Vector3(Number(moveRight) - Number(moveLeft), 0, 0);
+
+            dir.copy(fwd).applyQuaternion(camera.quaternion).add(side.applyQuaternion(camera.quaternion));
+            dir.y = 0; dir.normalize().multiplyScalar(player.speed);
+
+            let oldPos = camera.position.clone();
+            camera.position.add(dir);
+
+            for(let wall of walls) {
+                let wBox = new THREE.Box3().setFromObject(wall);
+                let pBox = new THREE.Box3(
+                    new THREE.Vector3(camera.position.x - 0.4, camera.position.y - 1.6, camera.position.z - 0.4),
+                    new THREE.Vector3(camera.position.x + 0.4, camera.position.y + 1.0, camera.position.z + 0.4)
+                );
+                if(wBox.intersectsBox(pBox)) { camera.position.copy(oldPos); break; }
+            }
+        }
+
+        function updateZombies() {
+            if (!gameActive) return;
+            let now = performance.now();
+
+            zombies.forEach(zombie => {
+                let distance = zombie.position.distanceTo(camera.position);
+
+                if(distance < 42) { 
+                    zombie.lookAt(camera.position.x, zombie.position.y, camera.position.z);
+                    let track = new THREE.Vector3().subVectors(camera.position, zombie.position);
+                    track.y = 0; track.normalize().multiplyScalar(zombie.userData.speed);
+                    zombie.position.add(track);
+
+                    // VALIDASI DAMAGE BARU: Jeda diturunkan ke 300ms agar hit kecil terasa responsif langsung
+                    if(distance < (zombie.userData.type === 'BOSS' ? 2.6 : 1.6) && camera.position.y < 3.0) { 
+                        if (now - player.lastHitTime > 300) { 
+                            player.hp -= zombie.userData.damage; 
+                            player.lastHitTime = now; 
+                            
+                            // Tampilkan angka HP terbaru langsung ke UI secara real-time
+                            document.getElementById('ui-hp').innerText = Math.max(0, Math.floor(player.hp));
+                            
+                            // VISUAL DAMAGE FLASH EFFECT: Layar berkedip merah terang tanda terkena serang
+                            const flashEl = document.getElementById('damage-flash');
+                            flashEl.style.background = "rgba(255, 0, 0, 0.4)";
+                            setTimeout(() => flashEl.style.background = "rgba(255, 0, 0, 0)", 70);
+
+                            if(player.hp <= 0) endGame(false, "Anda hancur dikepung kelompok monster labirin.");
+                        }
+                    }
+                }
+            });
+        }
+
+        function drawMinimap() {
+            if (!gameActive) return; minimapCtx.clearRect(0, 0, minimapCanvas.width, minimapCanvas.height);
+            function toMinimap(val) { return ((val + (MAP_SIZE / 2)) / MAP_SIZE) * minimapCanvas.width; }
+
+            minimapCtx.fillStyle = "#bbccbb"; // Radar minimap terang
+            walls.forEach(w => {
+                let d = w.userData; let sx = toMinimap(d.x - d.w/2); let sy = toMinimap(d.z - d.d/2);
+                let ex = toMinimap(d.x + d.w/2); let ey = toMinimap(d.z + d.d/2);
+                minimapCtx.fillRect(sx, sy, Math.max(2, ex-sx), Math.max(2, ey-sy));
+            });
+
+            cabinets.forEach(c => {
+                minimapCtx.fillStyle = c.userData.opened ? "#0000ff" : "#ff3333";
+                minimapCtx.fillRect(toMinimap(c.position.x) - 2, toMinimap(c.position.z) - 2, 4, 4);
+            });
+
+            zombies.forEach(z => {
+                let zx = toMinimap(z.position.x); let zz = toMinimap(z.position.z);
+                if (z.userData.type === 'BOSS') { minimapCtx.fillStyle = "#ff0000"; minimapCtx.beginPath(); minimapCtx.arc(zx, zz, 4, 0, Math.PI*2); minimapCtx.fill(); } 
+                else {
+                    if (z.userData.type === 'Runner') minimapCtx.fillStyle = "#0088cc";
+                    else if (z.userData.type === 'Tanker') minimapCtx.fillStyle = "#555555";
+                    else if (z.userData.type === 'Berserker') minimapCtx.fillStyle = "#ff5500";
+                    else if (z.userData.type === 'Shielder') minimapCtx.fillStyle = "#7a7a5c";
+                    minimapCtx.beginPath(); minimapCtx.arc(zx, zz, 2, 0, Math.PI*2); minimapCtx.fill();
+                }
+            });
+
+            let px = toMinimap(camera.position.x); let pz = toMinimap(camera.position.z);
+            let look = new THREE.Vector3(); camera.getWorldDirection(look);
+            minimapCtx.strokeStyle = "#0055cc"; minimapCtx.lineWidth = 1.5; minimapCtx.beginPath(); minimapCtx.moveTo(px, pz);
+            minimapCtx.lineTo(px + look.x * 10, pz + look.z * 10); minimapCtx.stroke();
+            minimapCtx.fillStyle = "#0055cc"; minimapCtx.beginPath(); minimapCtx.arc(px, pz, 3, 0, Math.PI*2); minimapCtx.fill();
+        }
+
+        function updateTimer() {
+            if (!gameActive) return;
+            gameTime -= clock.getDelta(); if(gameTime <= 0) { endGame(false, "Waktu habis!"); return; }
+            let m = Math.floor(gameTime / 60); let s = Math.floor(gameTime % 60);
+            document.getElementById('ui-time').innerText = `${m}:${s < 10 ? '0' : ''}${s}`;
+        }
+
+        function endGame(win, msg = "") {
+            gameActive = false; document.getElementById('ui').classList.add('hidden');
+            minimapCanvas.classList.add('hidden'); document.getElementById('crosshair').classList.add('hidden');
+            if(win) { document.getElementById('win-screen').classList.remove('hidden'); } 
+            else { document.getElementById('fail-reason').innerText = msg; document.getElementById('gameover-screen').classList.remove('hidden'); }
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function loop() {
+            requestAnimationFrame(loop);
+            let delta = clock.getDelta();
+            updatePlayer(delta);
+            updateZombies();
+            checkItemPickups(); 
+            updateTimer();
+            drawMinimap();
+            renderer.render(scene, camera);
+        }
+
+        init();
+        loop();
+    </script>
+</body>
+</html>
